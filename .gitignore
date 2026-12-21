@@ -1,0 +1,10 @@
+/.bundle/
+/vendor/
+/pkg/
+/coverage/
+/Gemfile.lock
+/*.gem
+.env*
+*.pem
+*.key
+.DS_Store

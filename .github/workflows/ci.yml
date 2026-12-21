@@ -1,0 +1,52 @@
+name: Ruby
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.3", "3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - run: bundle exec rake
+        env:
+          COVERAGE: ${{ matrix.ruby == '4.0' }}
+      - name: Upload Cobertura report
+        if: matrix.ruby == '4.0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage
+          path: coverage/coverage.xml
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and verify the installed gem outside the checkout
+        run: |
+          gem build cloudprint_sdk.gemspec
+          export GEM_HOME="$RUNNER_TEMP/installed"
+          export GEM_PATH="$GEM_HOME"
+          gem install --local --no-document cloudprint_sdk-*.gem
+          cp examples/offline.rb "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          ruby offline.rb
+      - name: Check public OpenAPI contract
+        if: github.event_name != 'pull_request' && matrix.ruby == '4.0'
+        run: |
+          export CLOUDPRINT_OPENAPI="$RUNNER_TEMP/cloudprint.json"
+          curl --fail --silent --show-error --max-time 30 https://public-api.cloudprint.me/openapi.json -o "$CLOUDPRINT_OPENAPI"
+          bundle exec ruby -Ilib test/contract_test.rb
+          cmp test/fixtures/openapi.json "$CLOUDPRINT_OPENAPI"
