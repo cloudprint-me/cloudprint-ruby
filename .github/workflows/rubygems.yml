@@ -1,0 +1,103 @@
+name: Publish to RubyGems
+
+on:
+  repository_dispatch:
+    types: [publish-rubygems]
+
+permissions: {}
+
+concurrency:
+  group: rubygems-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ github.event.client_payload.version }}
+  COMMIT: ${{ github.event.client_payload.commit }}
+  SHA256: ${{ github.event.client_payload.sha256 }}
+
+jobs:
+  build:
+    if: &authorized >-
+      github.repository == 'cloudprint-me/cloudprint-ruby' &&
+      github.actor == 'cloudprint-bot[bot]' &&
+      github.triggering_actor == github.actor &&
+      github.event.sender.id == 371796268 &&
+      github.ref == 'refs/heads/main' &&
+      github.sha == github.event.client_payload.commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - &verify-release
+        name: Verify the dispatch, main and release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]] || exit 1
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ && "$COMMIT" == "$GITHUB_SHA" && "$GITHUB_ACTOR_ID" == 371796268 ]] || exit 1
+          [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          jq -e --arg version "$VERSION" --arg commit "$COMMIT" --arg sha256 "$SHA256" '
+            .client_payload == {version: $version, commit: $commit, sha256: $sha256}
+          ' "$GITHUB_EVENT_PATH" >/dev/null
+          tag="refs/tags/v$VERSION"
+          refs=$(git ls-remote --exit-code --refs --sort=refname \
+            "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main "$tag")
+          test "$refs" = "$(printf '%s\trefs/heads/main\n%s\t%s' "$COMMIT" "$COMMIT" "$tag")"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reproduce the gem
+        run: |
+          mkdir artifacts
+          docker run --rm --network none --platform linux/amd64 \
+            --volume "$GITHUB_WORKSPACE:/project:ro" --volume "$GITHUB_WORKSPACE/artifacts:/artifacts" \
+            --workdir /project ruby@sha256:cac7ef0b451e3e19621bc7991f8dd0dd045f4ee57fe208ffbd2e23a9cfc38d49 \
+            sh script/build-gem /artifacts
+      - &verify-package
+        name: Verify the package name and digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob dotglob
+          files=(artifacts/*)
+          package="artifacts/cloudprint_sdk-$VERSION.gem"
+          [[ ${#files[@]} == 1 && "${files[0]}" == "$package" && -f "$package" && ! -L "$package" ]] || exit 1
+          echo "$SHA256  $package" | sha256sum --check -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rubygems-package
+          path: artifacts/cloudprint_sdk-${{ env.VERSION }}.gem
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: *authorized
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: rubygems
+    permissions:
+      id-token: write
+    steps:
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '4.0.10'
+          bundler: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rubygems-package
+          path: artifacts
+      - *verify-release
+      - *verify-package
+      - name: Verify the RubyGems owner
+        shell: bash
+        env:
+          OWNER: ${{ vars.RUBYGEMS_OWNER }}
+        run: '[[ "$OWNER" =~ ^[1-9][0-9]*$ ]]'
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER }}
+      - name: Publish the verified gem
+        run: gem push --host https://rubygems.org "artifacts/cloudprint_sdk-$VERSION.gem"

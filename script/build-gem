@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+output=${1:-.}
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+
+# RubyGems stores checkout permissions and timestamps in the archive.
+cp -R lib docs examples README.md CHANGELOG.md LICENSE cloudprint_sdk.gemspec "$build/"
+(
+  cd "$build"
+  find . -type f -exec chmod 0644 {} +
+  SOURCE_DATE_EPOCH=946684800 gem build cloudprint_sdk.gemspec
+)
+mv "$build"/cloudprint_sdk-*.gem "$output/"

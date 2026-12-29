@@ -67,9 +67,43 @@ class ExamplesTest < SDKTest
 
   def test_readme_lists_printers_with_read_only_access
     sandbox do
-      assert_includes run_guide("README.md"), ID
+      assert_includes run_guide("README.md", example: 0), ID
       assert_equal GRANTS, @scopes
       assert_equal [["POST", "/oauth/token"], ["GET", "/api/v1/printers"]],
+        @calls.map { |r| [r.method, URI(r.url).path] }
+    end
+  end
+
+  def test_readme_submits_only_the_selected_print_with_its_own_key
+    sandbox do
+      @env["LABEL_PRINTER_ID"] = OTHER
+      [[], ["--submit"], ["pdf"], ["url"], ["zpl"], %w[pdf url --submit]].each do |args|
+        run_guide("README.md", example: 1..4, args: args)
+      end
+      assert_empty @calls
+
+      %w[pdf url zpl].each do |command|
+        assert_equal ID, run_guide("README.md", example: 1..4, args: [command, "--submit"]).strip
+        assert_equal %w[documents:write print_jobs:write], @scopes
+      end
+      jobs = @calls.reject { |request| URI(request.url).path == "/oauth/token" }
+      assert_equal %w[order-1 receipt-1 label-1], jobs.map { |r| r.headers.fetch("Idempotency-Key") }
+      assert_equal %w[from-base64 from-url from-base64], jobs.map { |r| File.basename(r.url) }
+      pdf, receipt, label = jobs.map { |r| JSON.parse(r.body) }
+      assert_equal [ID, ID, OTHER], [pdf, receipt, label].map { |body| body.fetch("printer_id") }
+      assert_equal File.binread("invoice.pdf"), pdf.fetch("document_base64").unpack1("m0")
+      assert_equal @env.fetch("PUBLIC_PDF_URL"), receipt.fetch("document_url")
+      assert_equal File.binread("label.zpl"), label.fetch("document_base64").unpack1("m0")
+      assert_equal "zpl", label.fetch("document_raw_language")
+      assert_equal "shipping_label", label.fetch("intent")
+    end
+  end
+
+  def test_readme_status_only_reads_the_saved_job
+    sandbox do
+      assert_includes run_guide("README.md", example: 5), "pending"
+      assert_equal %w[print_jobs:read], @scopes
+      assert_equal [["POST", "/oauth/token"], ["GET", "/api/v1/print-jobs/#{ID}"]],
         @calls.map { |r| [r.method, URI(r.url).path] }
     end
   end
@@ -123,11 +157,13 @@ class ExamplesTest < SDKTest
 
   private
 
-  def run_guide(path, checks = "")
+  def run_guide(path, checks = "", example: nil, args: [])
     snippets = File.read(File.join(ROOT, path)).scan(/^`{3}ruby\n(.*?)^`{3}/m).flatten
     refute_empty snippets
+    assert_equal 6, snippets.size if path == "README.md"
+    snippets = snippets.values_at(example) if example
     File.write("guide.rb", snippets.join("\n") + checks)
-    output, errors = capture_io { load "./guide.rb", true }
+    output, errors = capture_io { load_script("./guide.rb", args) }
     refute_includes output + errors, "secret"
     output
   end
@@ -164,9 +200,13 @@ class ExamplesTest < SDKTest
   end
 
   def invoke(name, *args)
+    load_script(File.join(ROOT, "examples", "#{name}.rb"), args)
+  end
+
+  def load_script(path, args)
     previous = ARGV.dup
     ARGV.replace(args)
-    load File.join(ROOT, "examples", "#{name}.rb"), true
+    load path, true
   ensure
     ARGV.replace(previous)
   end
@@ -198,8 +238,11 @@ class ExamplesTest < SDKTest
     when %r{^/api/v1/print-jobs}
       if request.method == "GET" && path == "/api/v1/print-jobs"
         response(sample("PrintJobList", "next_cursor" => nil))
+      elsif request.method == "POST"
+        printer_id = JSON.parse(request.body).fetch("printer_id")
+        response(sample("PrintJob", "printer_id" => printer_id), status: 201)
       else
-        response(sample("PrintJob"), status: (request.method == "GET") ? 200 : 201)
+        response(sample("PrintJob"))
       end
     when "/partner-api/v1/accounts"
       if request.method == "GET"

@@ -6,16 +6,16 @@ Gem::Specification.new do |spec|
   spec.name = "cloudprint_sdk"
   spec.version = CloudPrintSDK::VERSION
   spec.authors = ["CloudPrint"]
-  spec.summary = "Ruby client for the CloudPrint public API"
-  spec.description = "Print PDFs and RAW labels, manage customer installations and provision managed accounts."
+  spec.summary = "Official CloudPrint SDK for Ruby"
+  spec.description = "Print PDFs, labels and receipts from Ruby. Discover printers, track print jobs and manage customer accounts with CloudPrint."
   spec.license = "MIT"
-  spec.homepage = "https://cloudprint.me"
+  spec.homepage = "https://cloudprint.me/"
   spec.metadata = {
     "source_code_uri" => "https://github.com/cloudprint-me/cloudprint-ruby",
     "bug_tracker_uri" => "https://github.com/cloudprint-me/cloudprint-ruby/issues",
     "changelog_uri" => "https://github.com/cloudprint-me/cloudprint-ruby/blob/main/CHANGELOG.md",
-    "documentation_uri" => "https://cloudprint.me/docs/"
+    "documentation_uri" => "https://github.com/cloudprint-me/cloudprint-ruby/blob/main/docs/api.md"
   }
   spec.required_ruby_version = ">= 3.3"
-  spec.files = Dir["lib/**/*.rb", "docs/*.md", "examples/*.rb", "README.md", "LICENSE"].sort
+  spec.files = Dir["lib/**/*.rb", "docs/*.md", "examples/*.rb", "README.md", "CHANGELOG.md", "LICENSE"].sort
 end

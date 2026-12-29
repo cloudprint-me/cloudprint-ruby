@@ -1,6 +1,6 @@
 # Printing from Ruby
 
-[Install the SDK and list your printers](https://github.com/cloudprint-me/cloudprint-ruby/blob/main/README.md#install-and-try-it-offline) first. Use the printer ID from your account. Check the printer's `capabilities`, `endpoint` and `status_evidence` before choosing media and [print options](https://github.com/cloudprint-me/cloudprint-ruby/blob/main/docs/api.md#printing).
+[Install the SDK and list your printers](https://github.com/cloudprint-me/cloudprint-ruby/blob/main/README.md#install) first. Use the printer ID from your account. Check the printer's `capabilities`, `endpoint` and `status_evidence` before choosing media and [print options](https://github.com/cloudprint-me/cloudprint-ruby/blob/main/docs/api.md#printing).
 
 ## Set up the client
 
