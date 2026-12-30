@@ -7,7 +7,7 @@ Gem::Specification.new do |spec|
   spec.version = CloudPrintSDK::VERSION
   spec.authors = ["CloudPrint"]
   spec.summary = "Official CloudPrint SDK for Ruby"
-  spec.description = "Print PDFs, labels and receipts from Ruby. Discover printers, track print jobs and manage customer accounts with CloudPrint."
+  spec.description = "Official CloudPrint Ruby SDK for remote printing. Print PDFs, ZPL labels and receipts on local printers from your Ruby application."
   spec.license = "MIT"
   spec.homepage = "https://cloudprint.me/"
   spec.metadata = {
